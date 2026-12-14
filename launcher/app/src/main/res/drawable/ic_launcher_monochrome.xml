@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ZERO launcher icon: instrument ring, four amber segments, blue core. Drawn for this app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Scaled into the adaptive-icon safe zone (66dp circle). -->
+    <group android:scaleX="0.86" android:scaleY="0.86" android:pivotX="54" android:pivotY="54">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.1" android:strokeLineCap="round" android:pathData="M54.00,20.50L54.00,25.00M58.37,20.79L58.05,23.27M62.67,21.64L62.02,24.06M66.82,23.05L65.86,25.36M70.75,24.99L69.50,27.15M74.39,27.42L72.87,29.41M77.69,30.31L74.51,33.49M80.58,33.61L78.59,35.13M83.01,37.25L80.85,38.50M84.95,41.18L82.64,42.14M86.36,45.33L83.94,45.98M87.21,49.63L84.73,49.95M87.50,54.00L83.00,54.00M87.21,58.37L84.73,58.05M86.36,62.67L83.94,62.02M84.95,66.82L82.64,65.86M83.01,70.75L80.85,69.50M80.58,74.39L78.59,72.87M77.69,77.69L74.51,74.51M74.39,80.58L72.87,78.59M70.75,83.01L69.50,80.85M66.82,84.95L65.86,82.64M62.67,86.36L62.02,83.94M58.37,87.21L58.05,84.73M54.00,87.50L54.00,83.00M49.63,87.21L49.95,84.73M45.33,86.36L45.98,83.94M41.18,84.95L42.14,82.64M37.25,83.01L38.50,80.85M33.61,80.58L35.13,78.59M30.31,77.69L33.49,74.51M27.42,74.39L29.41,72.87M24.99,70.75L27.15,69.50M23.05,66.82L25.36,65.86M21.64,62.67L24.06,62.02M20.79,58.37L23.27,58.05M20.50,54.00L25.00,54.00M20.79,49.63L23.27,49.95M21.64,45.33L24.06,45.98M23.05,41.18L25.36,42.14M24.99,37.25L27.15,38.50M27.42,33.61L29.41,35.13M30.31,30.31L33.49,33.49M33.61,27.42L35.13,29.41M37.25,24.99L38.50,27.15M41.18,23.05L42.14,25.36M45.33,21.64L45.98,24.06M49.63,20.79L49.95,23.27" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M58.34,29.38A25,25 0 0,1 76.66,43.43M78.62,58.34A25,25 0 0,1 64.57,76.66M49.66,78.62A25,25 0 0,1 31.34,64.57M29.38,49.66A25,25 0 0,1 43.43,31.34" />
+    <path android:fillColor="#00000000" android:pathData="M54,36a18,18 0 1,1 0,36a18,18 0 1,1 0,-36" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M54.00,41.00L65.26,60.50L42.74,60.50Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,50a4,4 0 1,1 0,8a4,4 0 1,1 0,-8" />
+    </group>
+</vector>
