@@ -31,14 +31,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import app.zero.launcher.model.AccessId
+import app.zero.launcher.model.AccessItem
 import app.zero.launcher.model.AnimMode
+import app.zero.launcher.model.BoardItem
 
 data class SettingsState(
     val animMode: AnimMode,
     val themedIcons: Boolean,
     val speak: Boolean,
-    val isDefaultLauncher: Boolean,
-    val notificationAccess: Boolean,
+    val access: List<AccessItem>,
+    val board: List<BoardItem>,
     val llmUrl: String,
     val llmModel: String,
     val llmKeySet: Boolean,
@@ -49,9 +54,8 @@ interface SettingsActions {
     fun setAnimMode(mode: AnimMode)
     fun setThemedIcons(on: Boolean)
     fun setSpeak(on: Boolean)
-    fun makeDefaultLauncher()
-    fun openNotificationAccess()
-    fun requestPermissions()
+    fun openAccess(id: AccessId)
+    fun setBoard(items: List<BoardItem>)
     fun saveLlm(url: String, model: String, key: String?)
     fun close()
 }
@@ -94,12 +98,45 @@ fun SettingsScreen(s: SettingsState, a: SettingsActions) {
             Hint("Стиль ZERO: знакомые приложения получают иконки реактора, остальные перекрашиваются в янтарный.")
         }
 
-        Section("ЛАУНЧЕР") {
-            StatusLine("Основной лаунчер", s.isDefaultLauncher)
-            if (!s.isDefaultLauncher) ZButton("СДЕЛАТЬ ОСНОВНЫМ", onClick = a::makeDefaultLauncher, modifier = Modifier.fillMaxWidth())
-            StatusLine("Доступ к уведомлениям (лампы реактора)", s.notificationAccess)
-            if (!s.notificationAccess) ZButton("ДАТЬ ДОСТУП", onClick = a::openNotificationAccess, primary = false, modifier = Modifier.fillMaxWidth())
-            ZButton("РАЗРЕШЕНИЯ: МИКРОФОН, КОНТАКТЫ, ЗВОНКИ, SMS, КАЛЕНДАРЬ", onClick = a::requestPermissions, primary = false, modifier = Modifier.fillMaxWidth())
+        Section("ДОСТУП") {
+            val granted = s.access.count { it.granted }
+            Hint("Выдано $granted из ${s.access.size}. Нажми на строку, чтобы выдать.")
+            s.access.forEach { item ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = !item.granted || item.id == AccessId.LAUNCHER, role = Role.Button) { a.openAccess(item.id) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(accessTitle(item.id), color = Zc.Text, fontFamily = ZFont.Sans, fontSize = 15.sp)
+                        Text(accessWhy(item.id), color = Zc.Dim, fontFamily = ZFont.Sans, fontSize = 12.sp)
+                    }
+                    val ok = item.granted
+                    Text(
+                        when { ok && item.id == AccessId.SHIZUKU -> "установлен"; ok -> "есть"; item.id == AccessId.SHIZUKU -> "нет"; else -> "выдать" },
+                        color = if (ok) Zc.Ok else Zc.Amber, fontFamily = ZFont.Mono, fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+
+        Section("ДОСКА") {
+            Hint("Какие блоки показывать и в каком порядке. Док всегда стоит над строкой команд.")
+            s.board.forEachIndexed { i, item ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(item.block.title, color = if (item.visible) Zc.Text else Zc.Dim, fontFamily = ZFont.Sans, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    MoveButton(ZIcons.Up, "Выше: ${item.block.title}", enabled = i > 0) {
+                        a.setBoard(s.board.toMutableList().apply { add(i - 1, removeAt(i)) })
+                    }
+                    MoveButton(ZIcons.Down, "Ниже: ${item.block.title}", enabled = i < s.board.lastIndex) {
+                        a.setBoard(s.board.toMutableList().apply { add(i + 1, removeAt(i)) })
+                    }
+                    Segment(if (item.visible) "ВКЛ" else "ВЫКЛ", item.visible, Modifier.size(width = 76.dp, height = 44.dp)) {
+                        a.setBoard(s.board.toMutableList().apply { set(i, item.copy(visible = !item.visible)) })
+                    }
+                }
+            }
         }
 
         Section("ГОЛОС") {
@@ -107,7 +144,7 @@ fun SettingsScreen(s: SettingsState, a: SettingsActions) {
                 Text("Отвечать голосом", color = Zc.Text, fontFamily = ZFont.Sans, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Segment(if (s.speak) "ВКЛ" else "ВЫКЛ", s.speak, Modifier) { a.setSpeak(!s.speak) }
             }
-            Hint("Удерживай реактор и говори, отпусти — команда выполнится сразу, без подтверждения. Напечатанные звонки и SMS по-прежнему подтверждаются.")
+            Hint("Нажми микрофон и говори — ZERO выполнит сразу. Можно несколько дел за раз: «выключи фонарик и скажи заряд». Звонки и SMS уходят через 3 секунды, их можно остановить кнопкой «Стоп».")
         }
 
         Section("МОЗГ (НЕОБЯЗАТЕЛЬНО)") {
@@ -147,11 +184,11 @@ private fun Segment(label: String, selected: Boolean, modifier: Modifier, onClic
 }
 
 @Composable
-private fun StatusLine(label: String, ok: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Zc.Text, fontFamily = ZFont.Sans, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(if (ok) "● ОК" else "● НЕТ", color = if (ok) Zc.Ok else Zc.Amber, fontFamily = ZFont.Mono, fontSize = 12.sp)
-    }
+private fun MoveButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, tint = if (enabled) Zc.TextSoft else Zc.Track, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable

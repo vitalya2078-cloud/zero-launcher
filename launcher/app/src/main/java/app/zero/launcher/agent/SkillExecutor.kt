@@ -5,8 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
@@ -15,6 +13,8 @@ import android.provider.Settings
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
 import app.zero.launcher.data.AppRepository
+import app.zero.launcher.data.QuickControls
+import app.zero.launcher.data.QuickResult
 import app.zero.launcher.data.SystemMonitor
 import app.zero.launcher.model.AppEntry
 import app.zero.launcher.model.Command
@@ -25,7 +25,14 @@ import java.util.Date
 import java.util.Locale
 
 /** Result of running a skill: what to log and what to say out loud. */
-data class SkillResult(val tag: LogTag, val log: String, val say: String? = null, val missingPermission: String? = null)
+data class SkillResult(
+    val tag: LogTag,
+    val log: String,
+    val say: String? = null,
+    val missingPermission: String? = null,
+    /** Special access ZERO needs for this; the Activity opens the right system screen. */
+    val needAccess: app.zero.launcher.model.AccessId? = null,
+)
 
 data class ResolvedContact(val name: String, val number: String)
 
@@ -34,23 +41,17 @@ class SkillExecutor(
     private val context: Context,
     private val apps: AppRepository,
     private val monitor: SystemMonitor,
+    private val quick: QuickControls,
 ) {
-    private var torchOn = false
     private val ru = Locale("ru")
 
     fun has(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
-    /** Describes a command for the confirmation panel. Resolves contacts so the user sees the real number. */
-    fun describe(cmd: Command): Pair<String, String>? = when (cmd) {
-        is Command.Call -> {
-            val c = resolveContact(cmd.contact)
-            "ПОЗВОНИТЬ" to (c?.let { "${it.name}\n${it.number}" } ?: cmd.contact)
-        }
-        is Command.Sms -> {
-            val c = resolveContact(cmd.contact)
-            "ОТПРАВИТЬ SMS" to "${c?.let { "${it.name} · ${it.number}" } ?: cmd.contact}\n«${cmd.body}»"
-        }
+    /** Human description of a risky command, with the real contact so a wrong match is visible. */
+    fun describe(cmd: Command): String? = when (cmd) {
+        is Command.Call -> resolveContact(cmd.contact)?.let { "${it.name} · ${it.number}" } ?: cmd.contact
+        is Command.Sms -> (resolveContact(cmd.contact)?.let { "${it.name} · ${it.number}" } ?: cmd.contact) + " — «${cmd.body}»"
         else -> null
     }
 
@@ -63,7 +64,8 @@ class SkillExecutor(
             }
             is Command.Call -> call(cmd)
             is Command.Sms -> sms(cmd)
-            is Command.Flashlight -> flashlight(cmd.on ?: !torchOn)
+            is Command.Flashlight -> quickResult(quick.set(app.zero.launcher.model.QuickKind.TORCH, cmd.on))
+            is Command.Toggle -> quickResult(quick.set(cmd.kind, cmd.on))
             is Command.SetAlarm -> {
                 start(Intent(AlarmClock.ACTION_SET_ALARM)
                     .putExtra(AlarmClock.EXTRA_HOUR, cmd.hour)
@@ -152,14 +154,11 @@ class SkillExecutor(
         return SkillResult(LogTag.OK, "sms → $number (${cmd.body.length} симв.)", "Отправил")
     }
 
-    private fun flashlight(on: Boolean): SkillResult {
-        val cm = context.getSystemService(CameraManager::class.java)
-        val id = cm.cameraIdList.firstOrNull {
-            cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        } ?: return SkillResult(LogTag.WARN, "вспышки нет", "На телефоне нет вспышки")
-        cm.setTorchMode(id, on)
-        torchOn = on
-        return SkillResult(LogTag.OK, "torch(${if (on) "on" else "off"})")
+    private fun quickResult(r: QuickResult): SkillResult = when (r) {
+        is QuickResult.Done -> SkillResult(LogTag.OK, r.log, r.say)
+        is QuickResult.OpenPanel -> { start(Intent(r.action)); SkillResult(LogTag.INFO, r.log) }
+        is QuickResult.NeedAccess -> SkillResult(LogTag.WARN, r.log, "Нужен доступ, открываю настройки", needAccess = r.access)
+        is QuickResult.Failed -> SkillResult(LogTag.ERR, r.log, "Не получилось")
     }
 
     private fun looksLikeNumber(s: String) = s.count { it.isDigit() } >= 3 && s.all { it.isDigit() || it in "+-() " }

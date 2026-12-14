@@ -7,7 +7,12 @@ import app.zero.launcher.data.AppMatcher
 import app.zero.launcher.model.AppEntry
 import app.zero.launcher.model.Command
 import app.zero.launcher.model.SettingsPanel
-import app.zero.launcher.model.needsConfirmation
+import app.zero.launcher.model.Risk
+import app.zero.launcher.model.risk
+import app.zero.launcher.model.QuickKind
+import app.zero.launcher.model.BoardBlock
+import app.zero.launcher.data.Prefs
+import app.zero.launcher.agent.Suggest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,14 +30,15 @@ class CommandParserTest {
     @Test fun call() {
         assertEquals(Command.Call("маме"), p("Позвони маме"))
         assertEquals(Command.Call("+7 999 123-45-67"), p("набери +7 999 123-45-67"))
-        assertTrue(p("позвони маме").needsConfirmation)
+        assertEquals(Risk.RISKY, p("позвони маме").risk)
+        assertEquals(Risk.SAFE, p("фонарик").risk)
     }
 
     @Test fun sms() {
         assertEquals(Command.Sms("маме", "я опоздаю"), p("Напиши маме что я опоздаю"))
         assertEquals(Command.Sms("пете", "буду в 7"), p("отправь смс пете текст буду в 7"))
         assertEquals(Command.Sms("саше", "привет"), p("напиши сообщение саше: привет"))
-        assertTrue(p("напиши маме что я опоздаю").needsConfirmation)
+        assertTrue(p("напиши маме что я опоздаю").risk == Risk.RISKY)
     }
 
     @Test fun flashlight() {
@@ -93,5 +99,39 @@ class CommandParserTest {
         assertEquals(Command.Say("Привет"), LlmClient.parseAction("""{"action":"say","args":{"text":"Привет"}}"""))
         assertNull(LlmClient.parseAction("не знаю"))
         assertNull(LlmClient.parseAction("""{"action":"rm -rf","args":{}}"""))
+    }
+
+    @Test fun manyCommands() {
+        assertEquals(listOf(Command.Flashlight(false), Command.TellBattery), CommandParser.parseMany("выключи фонарик и скажи заряд"))
+        assertEquals(listOf(Command.Toggle(QuickKind.DND, true), Command.SetAlarm(7, 30)),
+            CommandParser.parseMany("Джарвис, включи не беспокоить, потом поставь будильник на 7:30"))
+        // The body of a message keeps its «и».
+        assertEquals(listOf(Command.Sms("маме", "я и петя едем")), CommandParser.parseMany("напиши маме что я и петя едем"))
+        // Not split when a part is not understood.
+        assertEquals(1, CommandParser.parseMany("открой телеграм и что-то непонятное").size)
+    }
+
+    @Test fun toggles() {
+        assertEquals(Command.Toggle(QuickKind.DND, true), p("включи режим не беспокоить"))
+        assertEquals(Command.Toggle(QuickKind.DND, false), p("выключи беззвучный"))
+        assertEquals(Command.Toggle(QuickKind.ROTATION, null), p("автоповорот"))
+        assertEquals(Command.Toggle(QuickKind.AUTO_BRIGHTNESS, false), p("отключи автояркость"))
+    }
+
+    @Test fun suggestions() {
+        val apps = listOf(AppEntry("Telegram", "org.telegram.messenger", "M"), AppEntry("Телефон", "com.android.dialer", "M"))
+        assertEquals("Telegram", Suggest.of("tel", apps, emptyList()).first().label)
+        assertEquals("Телефон", Suggest.of("откр тел".replace("откр", "открой"), apps, emptyList()).first().label)
+        assertTrue(Suggest.of("тай", apps, emptyList()).any { it.label == "таймер 5 минут" })
+        assertEquals("позвони маме", Suggest.of("", apps, listOf("заряд", "позвони маме")).first().label)
+    }
+
+    @Test fun boardLayout() {
+        val d = Prefs.decodeBoard(null)
+        assertEquals(BoardBlock.STATUS, d.first().block)
+        assertTrue(d.first { it.block == BoardBlock.REACTOR }.visible.not())
+        val custom = Prefs.decodeBoard("JOURNAL:1,STATUS:0,BOGUS:1")
+        assertEquals(listOf(BoardBlock.JOURNAL, BoardBlock.STATUS), custom.take(2).map { it.block })
+        assertEquals(BoardBlock.entries.size, custom.size)
     }
 }

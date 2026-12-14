@@ -65,8 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.zero.launcher.model.AppEntry
-import app.zero.launcher.model.PendingConfirm
-import kotlin.math.sin
 
 /** All apps as a 4-column grid: frequent apps on top, search at the bottom under the thumb. */
 @Composable
@@ -203,61 +201,5 @@ fun ZTextField(
             modifier = Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
         )
       }
-    }
-}
-
-/** Text command input, opened by tapping the core. */
-@Composable
-fun CommandBar(onSubmit: (String) -> Unit, onVoice: () -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Box(
-        Modifier.fillMaxSize().background(Color(0xB30A0D11))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter
-    ) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .background(Zc.Panel, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                .border(1.dp, Zc.Line, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text("КОМАНДА ДЛЯ ZERO", color = Zc.Amber, fontFamily = ZFont.Mono, fontSize = 11.sp, letterSpacing = 2.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ZTextField(text, { text = it }, "например: позвони маме", Modifier.weight(1f), ImeAction.Send, focus = focus, leading = ZIcons.Keyboard) { onSubmit(text) }
-                IconButton(ZIcons.Mic, "Голос", tint = Zc.Amber, onClick = onVoice)
-                RoundIconButton(ZIcons.Send, "Выполнить") { onSubmit(text) }
-            }
-        }
-    }
-}
-
-/** Mandatory confirmation for calls, SMS and other sensitive actions. */
-@Composable
-fun ConfirmOverlay(p: PendingConfirm, time: Float, onAnswer: (Boolean) -> Unit) {
-    val glow = 0.55f + 0.45f * sin(time * 3.2f)
-    Box(
-        Modifier.fillMaxSize().background(Color(0xCC07090C))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            Modifier.padding(24.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Zc.Panel)
-                .border(1.dp, Zc.Orange.copy(alpha = glow), RoundedCornerShape(8.dp)).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("ПОДТВЕРДИТЕ ДЕЙСТВИЕ", color = Zc.Orange, fontFamily = ZFont.Mono, fontSize = 12.sp, letterSpacing = 2.sp)
-            Text(p.title.lowercase().replaceFirstChar { it.uppercase() }, color = Zc.Text, fontFamily = ZFont.Sans, fontWeight = FontWeight.Light, fontSize = 30.sp, textAlign = TextAlign.Center)
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Zc.PanelDeep).border(1.dp, Zc.Line, RoundedCornerShape(6.dp)).padding(14.dp)) {
-                Text(p.detail, color = Zc.Text, fontFamily = ZFont.Sans, fontSize = 17.sp, lineHeight = 24.sp)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ZButton("ОТМЕНА", onClick = { onAnswer(false) }, primary = false, modifier = Modifier.weight(1f))
-                ZButton("ВЫПОЛНИТЬ", onClick = { onAnswer(true) }, modifier = Modifier.weight(1f))
-            }
-        }
     }
 }

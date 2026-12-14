@@ -40,6 +40,17 @@ object ZIcons {
     val Check get() = line("check", "M5 12l5 5L20 7")
     val Settings get() = Gear
     val Send get() = line("send", "M4 12h14M13 6l6 6-6 6")
+    val Bluetooth get() = line("bt", "M7 7l10 10-5 5V2l5 5L7 17")
+    val Moon get() = line("moon", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5")
+    val Rotate get() = line("rotate", "M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5")
+    val Sun get() = line("sun", "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4")
+    val Volume get() = line("volume", "M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11")
+    val Screenshot get() = line("screenshot", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 12h6")
+    val Lock get() = line("lock", "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
+    val Up get() = line("up", "M6 15l6-6 6 6")
+    val Down get() = line("down", "M6 9l6 6 6-6")
+    val Stop get() = line("stop", "M7 7h10v10H7z")
+    val Undo get() = line("undo", "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")
 
     // ---- App glyphs ----
     val Phone get() = line("phone", "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2")

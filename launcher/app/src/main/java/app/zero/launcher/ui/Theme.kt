@@ -30,6 +30,13 @@ object Zc {
     val Faint = Color(0xFF5E6268)
     val Ok = Color(0xFF79C48F)
     val Err = Color(0xFFE0564F)
+    val ErrSoft = Color(0xFFF08A84)
+    val ErrBg = Color(0xFF1A1312)
+    val ErrLine = Color(0xFF4A2724)
+    /** Active tile / selected chip: dark amber fill with a muted amber outline. */
+    val AmberBg = Color(0xFF1F1A10)
+    val AmberLine = Color(0xFF6B5527)
+    val TextSoft = Color(0xFFB9B6B0)
 
     val background = Brush.verticalGradient(listOf(Bg0, Color(0xFF0D0F11), Bg1))
 

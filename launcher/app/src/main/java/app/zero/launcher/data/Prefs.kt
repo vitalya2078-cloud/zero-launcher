@@ -2,6 +2,8 @@ package app.zero.launcher.data
 
 import android.content.Context
 import app.zero.launcher.model.AnimMode
+import app.zero.launcher.model.BoardBlock
+import app.zero.launcher.model.BoardItem
 
 /** Small settings store. Lives in the app's private storage. */
 class Prefs(context: Context) {
@@ -51,5 +53,28 @@ class Prefs(context: Context) {
         sp.edit().putString("launches", trimmed.joinToString(";") { "${it.key}=${it.value}" }).apply()
     }
 
+    /** Board blocks in display order with visibility. New blocks from updates are appended hidden. */
+    var board: List<BoardItem>
+        get() = decodeBoard(sp.getString("board", null))
+        set(v) = sp.edit().putString("board", v.joinToString(",") { "${it.block.name}:${if (it.visible) 1 else 0}" }).apply()
+
     val llmConfigured: Boolean get() = llmUrl.isNotBlank() && llmModel.isNotBlank()
+
+    companion object {
+        val DEFAULT_BOARD = listOf(
+            BoardItem(BoardBlock.STATUS, true), BoardItem(BoardBlock.QUICK, true), BoardItem(BoardBlock.NOTIFY, true),
+            BoardItem(BoardBlock.JOURNAL, true), BoardItem(BoardBlock.DOCK, true), BoardItem(BoardBlock.REACTOR, false),
+        )
+
+        fun decodeBoard(raw: String?): List<BoardItem> {
+            if (raw.isNullOrBlank()) return DEFAULT_BOARD
+            val parsed = raw.split(',').mapNotNull { part ->
+                val (name, vis) = part.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+                val b = BoardBlock.entries.firstOrNull { it.name == name } ?: return@mapNotNull null
+                BoardItem(b, vis == "1")
+            }.distinctBy { it.block }
+            val missing = BoardBlock.entries.filter { b -> parsed.none { it.block == b } }.map { BoardItem(it, false) }
+            return parsed + missing
+        }
+    }
 }

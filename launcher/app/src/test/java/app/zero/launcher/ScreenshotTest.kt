@@ -6,13 +6,25 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.zero.launcher.model.AnimMode
 import app.zero.launcher.model.AppEntry
-import app.zero.launcher.model.Command
+import app.zero.launcher.model.AccessId
+import app.zero.launcher.model.AccessItem
+import app.zero.launcher.model.AgentRun
+import app.zero.launcher.model.AgentStep
+import app.zero.launcher.model.BoardBlock
+import app.zero.launcher.model.BoardItem
 import app.zero.launcher.model.CoreState
+import app.zero.launcher.model.QuickKind
+import app.zero.launcher.model.QuickTile
+import app.zero.launcher.model.RunPhase
+import app.zero.launcher.model.StepStatus
+import app.zero.launcher.data.Prefs
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import app.zero.launcher.model.LogEntry
 import app.zero.launcher.model.LogTag
 import app.zero.launcher.model.NetworkKind
 import app.zero.launcher.model.NotificationLamp
-import app.zero.launcher.model.PendingConfirm
 import app.zero.launcher.model.SystemStats
 import app.zero.launcher.model.UpcomingEvent
 import app.zero.launcher.ui.AnimBudget
@@ -55,15 +67,24 @@ class ScreenshotTest {
     private fun log(vararg l: Pair<LogTag, String>) = l.mapIndexed { i, (t, s) -> LogEntry(i.toLong(), now - (l.size - i) * 7_000L, t, s) }
 
     private val sampleLog = log(
-        LogTag.OK to "reactor: зажигание",
-        LogTag.OK to "pwr: 69% · 31°C",
-        LogTag.INFO to "net: WI-FI",
-        LogTag.INFO to "notify: 4 новых",
-        LogTag.OK to "skills: 12 загружено",
-        LogTag.USER to "позвони маме",
-        LogTag.WARN to "confirm: ждёт подтверждения",
-        LogTag.ZERO to "готов",
+        LogTag.OK to "zero: готов · pwr 69% · wi-fi",
+        LogTag.USER to "выключи фонарик и скажи заряд",
+        LogTag.INFO to "plan: фонарик выкл → заряд",
+        LogTag.OK to "torch(off)",
+        LogTag.ZERO to "pwr: 69%",
+        LogTag.USER to "сделай скриншот",
+        LogTag.WARN to "скриншот: нужен Shizuku (следующий этап)",
+        LogTag.OK to "open(Telegram)",
     )
+
+    private val tiles = listOf(
+        QuickTile(QuickKind.TORCH, false), QuickTile(QuickKind.WIFI, true, opensPanel = true),
+        QuickTile(QuickKind.BLUETOOTH, false, opensPanel = true), QuickTile(QuickKind.DND, true),
+        QuickTile(QuickKind.ROTATION, true), QuickTile(QuickKind.AUTO_BRIGHTNESS, false),
+        QuickTile(QuickKind.SOUND, true, opensPanel = true), QuickTile(QuickKind.SCREENSHOT, null, locked = true),
+    )
+
+    private val allAccess = AccessId.entries.map { AccessItem(it, it != AccessId.SHIZUKU) }
 
     private val apps = listOf(
         "Telegram" to "org.telegram.messenger", "YouTube" to "com.google.android.youtube", "Камера" to "com.android.camera",
@@ -82,59 +103,83 @@ class ScreenshotTest {
         now = now,
         event = UpcomingEvent.Calendar("Созвон по проекту", now + 88 * 60_000L),
         lamps = listOf(NotificationLamp("tg", "TELEGR", 3), NotificationLamp("mail", "ПОЧТА", 1)),
-        log = sampleLog, partial = "", core = CoreState.IDLE, level = 0f, ignition = 1f, confirm = null,
+        log = sampleLog,
         apps = apps, dock = apps.filter { it.label in listOf("Телефон", "Сообщения", "Камера", "Chrome") },
         animMode = AnimMode.FULL,
         frequent = apps.filter { it.label in listOf("Telegram", "YouTube", "СберБанк", "Такси") },
+        quick = tiles, access = allAccess, board = Prefs.DEFAULT_BOARD,
+        history = listOf("заряд", "выключи фонарик и скажи заряд"),
     )
 
     private val actions = object : HomeActions {
-        override fun onTapCore() {}
         override fun onVoiceStart() {}
         override fun onVoiceEnd() {}
         override fun onSubmit(text: String) {}
-        override fun onConfirm(ok: Boolean) {}
+        override fun onCancelRun() {}
+        override fun onDismissRun() {}
         override fun onLaunch(app: AppEntry) {}
         override fun onAppInfo(app: AppEntry) {}
         override fun onToggleDock(app: AppEntry) {}
         override fun onRequestCalendar() {}
         override fun onClearLog() {}
+        override fun onQuick(kind: QuickKind) {}
+        override fun onAccess(id: AccessId) {}
         override suspend fun icon(app: AppEntry): ImageBitmap? = null
     }
 
-    private fun shot(name: String, s: HomeState = state, overlay: Overlay = Overlay.NONE, time: Float = 1.3f, themed: Boolean = true) {
+    private fun shot(name: String, s: HomeState = state, overlay: Overlay = Overlay.NONE, time: Float = 1.3f, themed: Boolean = true, before: () -> Unit = {}) {
         compose.setContent {
             CompositionLocalProvider(LocalAnimBudget provides AnimBudget(AnimMode.FULL, visible = false), LocalThemedIcons provides themed) {
                 HomeScreen(s, actions, overlay, {}, time) { SettingsScreen(settings, settingsActions) }
             }
         }
         compose.waitForIdle()
+        before()
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("../screenshots/$name.png")
     }
 
-    private val settings = SettingsState(AnimMode.ECO, true, true, false, false, "http://192.168.1.10:11434/v1", "qwen", false, "0.1.0")
+    private val settings = SettingsState(
+        AnimMode.ECO, true, true,
+        access = AccessId.entries.map { AccessItem(it, it in listOf(AccessId.LAUNCHER, AccessId.MIC, AccessId.CONTACTS, AccessId.NOTIFICATIONS)) },
+        board = Prefs.DEFAULT_BOARD, llmUrl = "http://192.168.1.10:11434/v1", llmModel = "qwen", llmKeySet = false, version = "0.3.0",
+    )
     private val settingsActions = object : SettingsActions {
         override fun setAnimMode(mode: AnimMode) {}
         override fun setThemedIcons(on: Boolean) {}
         override fun setSpeak(on: Boolean) {}
-        override fun makeDefaultLauncher() {}
-        override fun openNotificationAccess() {}
-        override fun requestPermissions() {}
+        override fun openAccess(id: AccessId) {}
+        override fun setBoard(items: List<BoardItem>) {}
         override fun saveLlm(url: String, model: String, key: String?) {}
         override fun close() {}
     }
 
-    @Test fun s01_home_idle() = shot("01_home_idle")
-    @Test fun s02_listening() = shot("02_listening", state.copy(core = CoreState.LISTENING, level = 0.8f, partial = "позвони ма…"), time = 2.1f)
-    @Test fun s03_thinking() = shot("03_thinking", state.copy(core = CoreState.THINKING), time = 0.7f)
-    @Test fun s04_confirm() = shot("04_confirm", state.copy(core = CoreState.CONFIRM,
-        confirm = PendingConfirm("ПОЗВОНИТЬ", "Мама\n+7 999 123-45-67", Command.Call("маме"))))
-    @Test fun s05_error() = shot("05_error", state.copy(core = CoreState.ERROR, log = sampleLog + log(LogTag.ERR to "нет доступа к микрофону").map { it.copy(id = 99) }))
-    @Test fun s06_ignition() = shot("06_ignition", state.copy(ignition = 0.45f, log = sampleLog.take(2)))
+    private fun run(phase: RunPhase, heard: String, vararg steps: AgentStep, via: String = "правила · 3 мс", reply: String = "", countdown: Int = 0) =
+        AgentRun(1, heard, phase, steps.toList(), via, reply, countdown, fromVoice = true)
+
+    @Test fun s01_board() = shot("01_board")
+    @Test fun s02_board_needs_access() = shot("02_board_access", state.copy(
+        access = AccessId.entries.map { AccessItem(it, it in listOf(AccessId.LAUNCHER, AccessId.MIC)) },
+        quick = tiles.map { if (it.kind == QuickKind.DND || it.kind == QuickKind.ROTATION || it.kind == QuickKind.AUTO_BRIGHTNESS) it.copy(locked = true) else it },
+        lamps = emptyList(), event = UpcomingEvent.Alarm(now + 16 * 3600_000L + 58 * 60_000L)))
+    @Test fun s03_listening() = shot("03_listening", state.copy(core = CoreState.LISTENING, level = 0.7f,
+        run = run(RunPhase.LISTENING, "выключи фонарик и скажи", via = "")), time = 2.1f)
+    @Test fun s04_running() = shot("04_running", state.copy(core = CoreState.THINKING, run = run(RunPhase.RUNNING, "выключи фонарик, включи тишину и скажи заряд",
+        AgentStep("фонарик выкл", StepStatus.OK, "torch(off)"), AgentStep("не беспокоить вкл", StepStatus.RUNNING), AgentStep("заряд"))))
+    @Test fun s05_countdown() = shot("05_countdown", state.copy(core = CoreState.CONFIRM, run = run(RunPhase.COUNTDOWN, "напиши маме что я буду через 20 минут",
+        AgentStep("sms · Мама · +7 999 123-45-67 — «я буду через 20 минут»"), countdown = 2)))
+    @Test fun s06_done_with_error() = shot("06_done_error", state.copy(run = run(RunPhase.DONE, "сделай скриншот и открой телеграм",
+        AgentStep("скриншот", StepStatus.ERR, "скриншот: нужен Shizuku (следующий этап)"), AgentStep("открыть телеграм", StepStatus.OK, "open(Telegram)"),
+        reply = "Скриншот пока не могу: нужен Shizuku. Телеграм открыл")))
     @Test fun s07_drawer() = shot("07_drawer", overlay = Overlay.DRAWER)
-    @Test fun s08_full_log() = shot("08_full_log", overlay = Overlay.LOG)
-    @Test fun s09_command() = shot("09_command", overlay = Overlay.COMMAND)
-    @Test fun s10_settings() = shot("10_settings", overlay = Overlay.SETTINGS)
+    @Test fun s08_terminal() = shot("08_terminal", overlay = Overlay.TERMINAL)
+    @Test fun s09_settings() = shot("09_settings", overlay = Overlay.SETTINGS)
+    @Test fun s10_typing() = shot("10_typing") {
+        compose.onNode(hasContentDescription("Команда для ZERO")).performClick()
+        compose.onNode(hasContentDescription("Команда для ZERO")).performTextInput("тай")
+    }
+    @Test fun s11_reactor_block() = shot("11_reactor_block", state.copy(board = listOf(
+        BoardItem(BoardBlock.REACTOR, true), BoardItem(BoardBlock.QUICK, true), BoardItem(BoardBlock.DOCK, true))))
     @Test fun s12_launcher_icon() {
         compose.setContent {
             Box(Modifier.size(200.dp).background(Color(0xFF0E1013)), contentAlignment = Alignment.Center) {
@@ -143,5 +188,4 @@ class ScreenshotTest {
         }
         compose.onRoot().captureRoboImage("../screenshots/12_launcher_icon.png")
     }
-    @Test fun s11_alarm_no_lamps() = shot("11_alarm", state.copy(event = UpcomingEvent.Alarm(now + 16 * 3600_000L + 58 * 60_000L), lamps = emptyList()))
 }

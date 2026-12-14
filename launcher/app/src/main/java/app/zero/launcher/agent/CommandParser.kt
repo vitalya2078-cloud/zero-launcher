@@ -1,6 +1,7 @@
 package app.zero.launcher.agent
 
 import app.zero.launcher.model.Command
+import app.zero.launcher.model.QuickKind
 import app.zero.launcher.model.SettingsPanel
 
 /**
@@ -17,11 +18,27 @@ object CommandParser {
         "сорок" to 40, "пятьдесят" to 50, "полчаса" to 30,
     )
 
+    private val joiner = Regex("\\s*,?\\s+(?:и|а потом|потом|затем|and then|then)\\s+")
+
+    /**
+     * Splits "выключи фонарик и скажи заряд" into separate commands. A phrase is only split
+     * when every part is understood on its own, so «напиши маме что я и Петя едем» stays one SMS.
+     */
+    fun parseMany(raw: String): List<Command> {
+        val whole = parse(raw)
+        if (whole is Command.Sms || whole is Command.WebSearch || whole is Command.Say) return listOf(whole)
+        val parts = normalize(raw).split(joiner).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size < 2) return listOf(whole)
+        val cmds = parts.map { parse(it) }
+        return if (cmds.none { it is Command.Unknown }) cmds else listOf(whole)
+    }
+
     fun parse(raw: String): Command {
         val text = normalize(raw)
         if (text.isEmpty()) return Command.Unknown(raw)
 
         flashlight(text)?.let { return it }
+        toggle(text)?.let { return it }
         alarm(text)?.let { return it }
         timer(text)?.let { return it }
         sms(text)?.let { return it }
@@ -49,6 +66,21 @@ object CommandParser {
             Regex("включ|зажги|\\bon\\b").containsMatchIn(t) -> Command.Flashlight(true)
             else -> Command.Flashlight(null)
         }
+    }
+
+    private fun toggle(t: String): Command? {
+        val kind = when {
+            Regex("не беспокоить|тих(ий|ого) режим|беззвучн|do not disturb").containsMatchIn(t) -> QuickKind.DND
+            Regex("автоповорот|поворот экрана|auto-?rotat").containsMatchIn(t) -> QuickKind.ROTATION
+            Regex("авто-?яркост|автоматическ\\S* яркост|auto-?brightness").containsMatchIn(t) -> QuickKind.AUTO_BRIGHTNESS
+            else -> return null
+        }
+        val on = when {
+            Regex("выключ|отключ|убери|\\boff\\b").containsMatchIn(t) -> false
+            Regex("включ|поставь|\\bon\\b").containsMatchIn(t) -> true
+            else -> null
+        }
+        return Command.Toggle(kind, on)
     }
 
     private fun alarm(t: String): Command? {
